@@ -1,0 +1,13 @@
+#!/bin/sh
+# Ejemplo de hook: corre DENTRO del chroot en cada build, después del overlay.
+# Para activarlo, renombralo a 10-prompt.sh (solo corren los archivos *.sh, en orden alfabético).
+#
+# Variables disponibles: DISTRO_NAME, DISTRO_PRETTY_NAME, DISTRO_VERSION, DISTRO_HOSTNAME,
+# DISTRO_PROFILE, DISTRO_DESKTOP, DISTRO_USER, DEBIAN_RELEASE.
+# Si el script falla, el build se corta y el error queda en el registro.
+set -e
+
+# prompt de bash con el nombre de la distro para todos los usuarios
+cat > /etc/profile.d/99-prompt.sh <<PROMPT
+PS1='\[\e[1;34m\]${DISTRO_PRETTY_NAME}\[\e[0m\] \u@\h:\w\\$ '
+PROMPT
