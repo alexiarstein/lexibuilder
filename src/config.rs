@@ -266,6 +266,13 @@ impl Config {
         installer.retain(|p| !sets.iter().any(|s| s.packages.contains(p)));
         sets.push(PackageSet { label: "Instalador", packages: installer });
         sets.push(PackageSet { label: "Extras", packages: self.packages.extra.clone() });
+
+        // NetworkManager trae su propio DHCP; en sid dhcpcd además declara conflicto con él
+        if sets.iter().any(|s| s.packages.iter().any(|p| p == "network-manager")) {
+            for s in &mut sets {
+                s.packages.retain(|p| p != "dhcpcd");
+            }
+        }
         sets
     }
 
@@ -664,6 +671,16 @@ fn backup_path(p: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn network_manager_reemplaza_a_dhcpcd() {
+        let mut c = Config::default();
+        assert!(c.all_packages().contains(&"dhcpcd".to_string()));
+        c.packages.profile = "full".into();
+        let pkgs = c.all_packages();
+        assert!(pkgs.contains(&"network-manager".to_string()));
+        assert!(!pkgs.contains(&"dhcpcd".to_string()));
+    }
 
     #[test]
     fn validaciones() {

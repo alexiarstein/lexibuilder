@@ -1,7 +1,7 @@
 //! Las cuatro etapas: verificar el host, crear la base, configurar el rootfs y generar la ISO.
 
 use std::fs;
-use std::os::unix::fs::PermissionsExt;
+use std::os::unix::fs::{MetadataExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result, bail};
@@ -61,14 +61,23 @@ pub fn bootstrap(b: &Builder) -> Result<Option<String>> {
     let stamp = b.cfg.base_stamp();
     let cached = p.base.join("etc/debian_version").is_file();
     let same = fs::read_to_string(&p.base_stamp).map(|s| s.trim() == stamp).unwrap_or(false);
+    // una base copiada sin ser root pierde dueños y permisos (ej. /tmp sin el 1777): apt falla adentro
+    let owned_by_root = |rel: &str| fs::symlink_metadata(p.base.join(rel)).is_ok_and(|m| m.uid() == 0);
+    let intact = ["", "usr", "tmp"].iter().all(|rel| owned_by_root(rel));
 
-    if cached && same && !b.opts.force_bootstrap {
+    if cached && same && intact && !b.opts.force_bootstrap {
         b.log(LogKind::Ok, format!("Sistema base en caché ({}): no hace falta debootstrap", p.base.display()));
         b.progress(Some(1.0));
         return Ok(Some("en caché".into()));
     }
     if cached {
-        let why = if b.opts.force_bootstrap { "se pidió rehacerla" } else { "cambió el release, la arquitectura o el mirror" };
+        let why = if b.opts.force_bootstrap {
+            "se pidió rehacerla"
+        } else if !same {
+            "cambió el release, la arquitectura o el mirror"
+        } else {
+            "sus archivos no son de root (¿se copió o movió como usuario?)"
+        };
         b.log(LogKind::Info, format!("Rehaciendo la base: {why}"));
     }
     safe_remove(&p.base)?;
